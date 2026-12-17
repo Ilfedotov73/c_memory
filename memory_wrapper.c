@@ -1,11 +1,11 @@
 #include "memory_wrapper.h"
+ #include <stdlib.h>
 
 #ifdef IS_WINDOWS
   #include <malloc.h>
 #endif
 #ifdef IS_POSIX
-#define _POSIX_C_SOURCE 200809L
-  #include <stdlib.h>
+  #define _POSIX_C_SOURCE 200809L
 #endif
 
 void *do_allocate(size_t size, size_t alignment) {
@@ -21,7 +21,6 @@ void *do_allocate(size_t size, size_t alignment) {
     return NULL;
   return ptr;
 #else 
-  #include <stdlib.h>
   return malloc(size);
 #endif 
 }

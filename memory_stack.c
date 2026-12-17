@@ -27,7 +27,7 @@ static inline bool ptr_inside_stack_check(Stack *s, void *ptr) {
 }
 
 void *stack_alloc(Stack *s, size_t nbytes) { 
-  if (!s ||!s->buffer_ || !s->capacity_)
+  if (!s || !s->buffer_ || !s->capacity_)
     return NULL;
   
   uintptr_t current_ptr = (uintptr_t)s->buffer_ + (uintptr_t)s->offset_;
@@ -35,7 +35,7 @@ void *stack_alloc(Stack *s, size_t nbytes) {
 
   size_t adjustment = (size_t)(aligned_ptr - current_ptr);
 
-  if (adjustment <= s->capacity_ && nbytes <= s->capacity_ - adjustment) {
+  if (adjustment <= s->capacity_ && nbytes <= s->capacity_ - s->offset_ - adjustment ) {
     Header *header = (Header *)(aligned_ptr - sizeof(Header));
     header->adjustment_ = (uint8_t)adjustment;
     
@@ -46,7 +46,7 @@ void *stack_alloc(Stack *s, size_t nbytes) {
 }
 
 void *stack_resize(Stack *s, void *ptr, size_t ptr_size, size_t new_size) {
-  if (!s ||!s->buffer_ || !s->capacity_)
+  if (!s || !s->buffer_ || !s->capacity_ || !ptr)
     return NULL;
   
   uint8_t *aligned_ptr = (uint8_t *)ptr;
@@ -59,7 +59,7 @@ void *stack_resize(Stack *s, void *ptr, size_t ptr_size, size_t new_size) {
 
   uintptr_t current_ptr = (uintptr_t)aligned_ptr;
   size_t offset = (size_t)(aligned_ptr - s->buffer_);
-  uintptr_t next_aligned_ptr = align_forward(aligned_ptr + ptr_size, sizeof(Header));
+  uintptr_t next_aligned_ptr = align_forward(current_ptr + ptr_size, sizeof(Header));
   size_t adjustment = (size_t)(next_aligned_ptr - current_ptr) - sizeof(Header);
 
  if (new_size <= adjustment) {
@@ -67,15 +67,22 @@ void *stack_resize(Stack *s, void *ptr, size_t ptr_size, size_t new_size) {
       s->offset_ = offset + new_size;
 
     if (new_size > ptr_size)
-      memset((void *)aligned_ptr + ptr_size, 0, new_size - ptr_size);
+      memset(aligned_ptr + ptr_size, 0, new_size - ptr_size);
 
-    return (void *) aligned_ptr;
+    return (void *)aligned_ptr;
   }
-  return stack_alloc(s, new_size);
+
+  void *new_ptr = stack_alloc(s, new_size);
+  if (!new_ptr || !ptr_inside_stack_check(s, new_ptr))
+    return NULL;
+
+  size_t copy_size = ptr_size < new_size ? ptr_size : new_size;
+  memmove(new_ptr, aligned_ptr, copy_size);
+  return new_ptr;
 }
 
 void stack_free(Stack *s, void *ptr) {
-  if (!ptr || !s)
+  if (!s || !s->buffer_ || !ptr || ptr_inside_stack_check(s, ptr))
     return;
 
   uintptr_t start = (uintptr_t)s->buffer_, 
@@ -94,21 +101,29 @@ void stack_free(Stack *s, void *ptr) {
 }
 
 void stack_init(Stack *s, void *buffer, size_t capacity) {
+  if (!s || !buffer)
+    return;
+  
   s->buffer_ = (uint8_t *)buffer;
   s->capacity_ = capacity;
   s->offset_ = 0;
 }
 
 void stack_init_alloc(Stack *s, size_t capacity) {
+  if (!s)
+    return;
   s->buffer_ = (uint8_t *)do_allocate(capacity, sizeof(char *));
   s->capacity_ = (s->buffer_) ? capacity : 0;
   s->offset_ = 0;
 }
 
 void stack_free_all(Stack *s, bool is_allocator_usage) {
+  if (!s)
+    return;
+  
   if (is_allocator_usage)
     do_deallocate(s->buffer_);
-  s->buffer_;
+  s->buffer_ = NULL;
   s->capacity_ = 0;
   s->offset_ = 0;
 }

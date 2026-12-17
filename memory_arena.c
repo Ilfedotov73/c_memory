@@ -13,7 +13,7 @@ static inline uintptr_t align_forward(uintptr_t ptr) {
 }
 
 static inline bool ptr_inside_arena_check(Arena *a, void *ptr) {
-  if (!a->buffer_ || !ptr)
+  if (!a || !a->buffer_ || !ptr)
     return false;
 
   uintptr_t current_ptr = (uintptr_t)ptr;
@@ -39,7 +39,7 @@ void *arena_alloc(Arena *a, size_t nbytes) {
 }
 
 void *arena_resize(Arena *a, void *ptr, size_t ptr_size, size_t new_size) {
-  if (!a ||!a->buffer_ || !a->capacity_) 
+  if (!a || !a->buffer_ || !a->capacity_ || !ptr) 
     return NULL;
   
   uint8_t *byte_ptr = (uint8_t *)ptr;
@@ -62,7 +62,7 @@ void *arena_resize(Arena *a, void *ptr, size_t ptr_size, size_t new_size) {
   }
 
   void *new_ptr = arena_alloc(a, new_size);
-  if (!new_ptr)
+  if (!new_ptr || !ptr_inside_arena_check(a, new_ptr))
     return NULL;
       
   size_t copy_size = ptr_size < new_size ? ptr_size : new_size;
@@ -71,6 +71,9 @@ void *arena_resize(Arena *a, void *ptr, size_t ptr_size, size_t new_size) {
 }
 
 void arena_free_all(Arena *a, bool is_allocator_usage) {
+  if (!a)
+    return;
+  
   if (is_allocator_usage)
     do_deallocate(a->buffer_);
   a->buffer_ = NULL;
@@ -80,11 +83,17 @@ void arena_free_all(Arena *a, bool is_allocator_usage) {
 }
 
 void arena_reset(Arena *a) {
+  if (!a)
+    return;
+
   a->current_offset_ = 0;
   a->prev_offset_ = 0;
 }
 
 void arena_init(Arena *a, void *buffer, size_t capacity) {
+  if (!a || !buffer)
+    return;
+
   a->buffer_ = (uint8_t*)buffer;
   a->capacity_ = capacity;
   a->prev_offset_ = 0;
@@ -92,6 +101,9 @@ void arena_init(Arena *a, void *buffer, size_t capacity) {
 }
 
 void arena_init_allocate(Arena *a, size_t capacity) {
+  if (!a)
+    return;
+  
   a->buffer_ = (uint8_t*)do_allocate(capacity, _Alignof(max_align_t));
   a->capacity_ = (a->buffer_) ? capacity : 0;
   a->prev_offset_ = 0;
